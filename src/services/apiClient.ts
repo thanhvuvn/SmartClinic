@@ -10,14 +10,16 @@ import {
   FamilyMemberItem,
   LatestBookingTicket,
   MedicineCabinetItem,
+  PatientProfileState,
 } from '../context/AppContext';
+import type { BhytConfigItem, DoctorScheduleItem } from './clinicAdmin';
 
 // ============================================================================
 // 1. CẤU HÌNH API & QUẢN LÝ PHIÊN ĐĂNG NHẬP (JWT ACCESS / REFRESH TOKEN)
 // ============================================================================
 export const API_CONFIG = {
   BASE_URL:
-    process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000/api/v1',
+    process.env.EXPO_PUBLIC_API_URL || 'http://localhost:5000/api/v1',
   TIMEOUT_MS: 3500,
   ENABLE_REMOTE_API: false, // Bật thành true khi chạy kèm Backend Server thật
 };
@@ -49,6 +51,9 @@ export interface PersistedAppState {
   doctorReviews?: DoctorReviewItem[];
   doctors?: DoctorItem[];
   hospitals?: HospitalItem[];
+  patientProfile?: PatientProfileState;
+  doctorSchedules?: DoctorScheduleItem[];
+  bhytConfigs?: BhytConfigItem[];
   updatedAt: string;
 }
 
@@ -116,7 +121,7 @@ export async function apiRequest<T>(
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       Accept: 'application/json',
-      'X-Client-App': 'SmartClinic-Mobile/1.0.0',
+      'X-Client-App': 'MediCarePlus-Mobile/1.0.0',
       ...(options.headers as Record<string, string>),
     };
 
