@@ -1,3 +1,5 @@
+import type { LabResultItem } from '../types/labResults';
+
 export interface SpecialtyItem {
   id: string;
   name: string;
@@ -71,15 +73,26 @@ export interface AppointmentItem {
   doctor: DoctorItem;
   dateLabel: string;
   timeRange: string;
+  startsAt?: string;
   queueNumber?: string;
   room?: string;
   status: 'upcoming' | 'completed' | 'cancelled';
   mode: 'clinic' | 'video';
   statusBadge: string;
+  patientId?: string;
+  patientName?: string;
+  patientPhone?: string;
+  patientEmail?: string;
+  symptoms?: string;
+  diagnosis?: string;
+  medications?: { name: string; dosage: string }[];
+  recordNotes?: string;
 }
 
 export interface PrescriptionDrug {
   id: string;
+  appointmentId?: string;
+  medicationIndex?: number;
   name: string;
   indication: string;
   quantity: string;
@@ -205,6 +218,102 @@ export const DOCTORS: DoctorItem[] = [
     bio: 'Phó Giáo sư, Bác sĩ cao cấp chuyên khoa Ngoại Thần kinh, cột sống và bệnh lý sọ não tại Bệnh viện Chợ Rẫy.',
     strengths: ['Thoát vị đĩa đệm cột sống', 'Đau dây thần kinh tọa & sọ não'],
   },
+  {
+    id: 'doc-5',
+    name: 'BS. CKII. Hoàng Thu Thủy',
+    degree: 'Chuyên gia Da Liễu & Dị ứng',
+    specialty: 'Da liễu',
+    subSpecialty: 'Da liễu thẩm mỹ & Dị ứng miễn dịch lâm sàng',
+    hospital: 'Bệnh viện Da Liễu TP.HCM',
+    address: '2 Nguyễn Thông, Phường Võ Thị Sáu, Quận 3, TP.HCM',
+    latitude: 10.776123,
+    longitude: 106.684567,
+    experienceYears: 14,
+    rating: 4.9,
+    reviewCount: 142,
+    patientCount: '2.1k+',
+    responseTime: '< 15p',
+    fee: '300.000 đ',
+    feeNumeric: 300000,
+    bhytSupport: 'Hỗ trợ BHYT đúng tuyến',
+    availableText: 'Trống: Hôm nay (15:00)',
+    avatar: 'https://images.unsplash.com/photo-1594824813637-27e16f316f7f?w=300&auto=format&fit=crop&q=80',
+    verified: true,
+    bio: 'Bác sĩ CKII Hoàng Thu Thủy có 14 năm kinh nghiệm điều trị các bệnh lý viêm da cơ địa, mề đay dị ứng, mụn trứng cá và vảy nến tại Bệnh viện Da Liễu TP.HCM.',
+    strengths: ['Dị ứng da & Mề đay cấp mãn tính', 'Viêm da cơ địa & Vảy nến', 'Nhiễm trùng da'],
+  },
+  {
+    id: 'doc-6',
+    name: 'ThS. BS. Đặng Quốc Hưng',
+    degree: 'Chuyên khoa Tiêu hóa - Gan mật',
+    specialty: 'Tiêu hóa',
+    subSpecialty: 'Nội soi tiêu hóa & Bệnh lý dạ dày - đại tràng',
+    hospital: 'BV. Đại học Y Dược TP.HCM',
+    address: '215 Hồng Bàng, Phường 11, Quận 5, TP.HCM',
+    latitude: 10.755341,
+    longitude: 106.664971,
+    experienceYears: 13,
+    rating: 4.8,
+    reviewCount: 110,
+    patientCount: '1.8k+',
+    responseTime: '< 20p',
+    fee: '320.000 đ',
+    feeNumeric: 320000,
+    bhytSupport: 'Hỗ trợ BHYT chi trả 80%',
+    availableText: 'Trống: Ngày mai (10:00)',
+    avatar: 'https://images.unsplash.com/photo-1582750433449-648ed127bb54?w=300&auto=format&fit=crop&q=80',
+    verified: true,
+    bio: 'Chuyên gia tiêu hóa tại BV Đại học Y Dược TP.HCM, điều trị viêm loét dạ dày HP, trào ngược dạ dày thực quản (GERD) và viêm đại tràng co thắt.',
+    strengths: ['Trào ngược dạ dày thực quản (GERD)', 'Viêm loét dạ dày - tá tràng HP', 'Hội chứng ruột kích thích (IBS)'],
+  },
+  {
+    id: 'doc-7',
+    name: 'BS. CKI. Nguyễn Lan Anh',
+    degree: 'Chuyên khoa Hô Hấp & Phổi',
+    specialty: 'Hô hấp',
+    subSpecialty: 'Hen suyễn, COPD & Viêm phế quản mạn',
+    hospital: 'Bệnh viện Phạm Ngọc Thạch',
+    address: '120 Hồng Bàng, Phường 12, Quận 5, TP.HCM',
+    latitude: 10.754890,
+    longitude: 106.661230,
+    experienceYears: 11,
+    rating: 4.8,
+    reviewCount: 88,
+    patientCount: '1.4k+',
+    responseTime: '< 25p',
+    fee: '280.000 đ',
+    feeNumeric: 280000,
+    bhytSupport: 'Hỗ trợ BHYT',
+    availableText: 'Trống: Ngày mai (14:00)',
+    avatar: 'https://images.unsplash.com/photo-1551836022-d5d88e9218df?w=300&auto=format&fit=crop&q=80',
+    verified: true,
+    bio: 'Bác sĩ chuyên khoa Hô hấp tại Bệnh viện Phạm Ngọc Thạch, có kinh nghiệm điều trị ho kéo dài, viêm phổi, hen phế quản và viêm phế quản co thắt.',
+    strengths: ['Ho kéo dài & Viêm phế quản', 'Hen suyễn & Khò khè', 'Viêm đường hô hấp trên/dưới'],
+  },
+  {
+    id: 'doc-8',
+    name: 'BS. CKI. Lê Thị Thanh Tâm',
+    degree: 'Chuyên khoa Nhi',
+    specialty: 'Nhi khoa',
+    subSpecialty: 'Khám và tư vấn dinh dưỡng, bệnh lý trẻ em',
+    hospital: 'Bệnh viện Nhi Đồng 1',
+    address: '341 Sư Vạn Hạnh, Phường 10, Quận 10, TP.HCM',
+    latitude: 10.768912,
+    longitude: 106.671234,
+    experienceYears: 12,
+    rating: 4.9,
+    reviewCount: 175,
+    patientCount: '2.5k+',
+    responseTime: '< 15p',
+    fee: '300.000 đ',
+    feeNumeric: 300000,
+    bhytSupport: 'Hỗ trợ BHYT trẻ em',
+    availableText: 'Trống: Hôm nay (16:00)',
+    avatar: 'https://images.unsplash.com/photo-1594824813710-184518a4a589?w=300&auto=format&fit=crop&q=80',
+    verified: true,
+    bio: 'Bác sĩ chuyên khoa Nhi tại Bệnh viện Nhi Đồng 1, nhiều năm chăm sóc và điều trị các bệnh lý sốt, nhiễm khuẩn hô hấp, tiêu hóa và phát ban ở trẻ nhỏ.',
+    strengths: ['Sốt & Nhiễm khuẩn ở trẻ', 'Tiêu hóa & Dinh dưỡng nhi khoa', 'Bệnh lý sơ sinh & tiêm chủng'],
+  },
 ];
 
 export const HOSPITALS: HospitalItem[] = [
@@ -236,7 +345,7 @@ export const HOSPITALS: HospitalItem[] = [
     latitude: 10.796608,
     longitude: 106.721912,
     phone: '02836221166',
-    gateInfo: 'Sảnh chính Lobby A — Quầy Fast Check-in SmartClinic',
+    gateInfo: 'Sảnh chính Lobby A — Quầy Fast Check-in MediCare Plus',
     parkingInfo: 'Hầm B1 rộng rãi dành cho cả Ô tô & Xe máy',
     workingHours: '07:30 - 17:00 (T2 - T7) • Cấp cứu 24/7',
   },
@@ -436,6 +545,7 @@ export const PATIENT_PROFILE = {
   bhytCode: 'DN4 79 234 82390',
   bhytHospital: 'BV Đại học Y Dược TP.HCM',
   bhytExpiry: '31/12/2025 (Mức hưởng 80–100%)',
+  allergies: ['Dị ứng nhóm NSAIDs (Ibuprofen, Aspirin)'],
   vitals: [
     { label: 'Huyết áp', value: '120/80', unit: 'mmHg • Chuẩn', highlight: false },
     { label: 'Nhịp tim', value: '74', unit: 'bpm • Đều', highlight: false },
@@ -443,4 +553,58 @@ export const PATIENT_PROFILE = {
     { label: 'Chỉ số BMI', value: '21.8', unit: 'Cân đối', highlight: false },
   ],
 };
+
+export const INITIAL_LAB_RESULTS: LabResultItem[] = [
+  {
+    id: 'lab-demo-mri-1',
+    appointmentId: 'apt-1',
+    doctorId: 'doc-1',
+    doctorName: 'TS. BS. Lê Thu Trang',
+    category: 'imaging',
+    title: 'Chụp MRI Sọ não (Không cản từ) 1.5 Tesla',
+    conclusion:
+      'Nhu mô não không thấy tổn thương khu trú, hệ thống não thất cân đối, không có dấu hiệu nhồi máu não hay xuất huyết.',
+    filePath: 'demo/mri-so-nao-1.5t.jpg',
+    fileName: 'MRI_So_Nao_1.5T.jpg',
+    mimeType: 'image/jpeg',
+    fileSizeBytes: 1843200,
+    createdAt: new Date(Date.now() - 86400000).toISOString(),
+    previewUrl:
+      'https://images.unsplash.com/photo-1559757175-5700dde675bc?w=900&auto=format&fit=crop&q=80',
+  },
+  {
+    id: 'lab-demo-xray-2',
+    appointmentId: 'apt-1',
+    doctorId: 'doc-1',
+    doctorName: 'TS. BS. Lê Thu Trang',
+    category: 'imaging',
+    title: 'X-Quang Cột sống cổ (Thẳng - Nghiêng)',
+    conclusion:
+      'Trục cột sống cổ thẳng, chưa ghi nhận gai xương hay hẹp khe đĩa đệm đáng kể.',
+    filePath: 'demo/x-quang-cot-song-co.jpg',
+    fileName: 'XQuang_Cot_Song_Co.jpg',
+    mimeType: 'image/jpeg',
+    fileSizeBytes: 1254000,
+    createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+    previewUrl:
+      'https://images.unsplash.com/photo-1516549655169-df83a0774514?w=900&auto=format&fit=crop&q=80',
+  },
+  {
+    id: 'lab-demo-blood-3',
+    appointmentId: 'apt-1',
+    doctorId: 'doc-1',
+    doctorName: 'TS. BS. Lê Thu Trang',
+    category: 'blood',
+    title: 'Phiếu Kết Quả Sinh Hóa & Huyết Học (14 chỉ số)',
+    conclusion:
+      'Các chỉ số Glucose (5.2 mmol/L), HbA1c (5.4%), Cholesterol và chức năng gan thận nằm trong giới hạn bình thường.',
+    filePath: 'demo/ket-qua-xet-nghiem-mau.pdf',
+    fileName: 'Phieu_Xet_Nghiem_Mau_14_Chi_So.pdf',
+    mimeType: 'application/pdf',
+    fileSizeBytes: 428500,
+    createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+    previewUrl:
+      'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+  },
+];
 
