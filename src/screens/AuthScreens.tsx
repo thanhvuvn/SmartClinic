@@ -9,9 +9,13 @@ import {
   StyleSheet,
   Animated,
   Alert,
+  Image,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { CLOUD_MODE, SUPABASE_CONFIGURED } from '../services/supabaseClient';
+import { signInClinic, signInWithGoogleClinic, signUpClinic, resendClinicRegistrationEmail, verifyClinicRegistrationOtp } from '../services/clinicCloud';
+
 import { COLORS, GRADIENTS, RADIUS, SHADOWS, TOUCH, TYPOGRAPHY } from '../theme';
 import {
   AppButton,
@@ -23,6 +27,8 @@ import {
   PressableScale,
   PulsingDot,
 } from '../components';
+
+const APP_LOGO = require('../../assets/icon.png');
 
 export interface SplashScreenProps {
   onContinue: () => void;
@@ -66,13 +72,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onContinue }) => {
       {/* Center Identity Block */}
       <AnimatedEntry delay={40} direction="up" style={styles.splashCenter}>
         <Animated.View style={[styles.logoCircle, SHADOWS.lg, { transform: [{ scale: logoScale }] }]}>
-          <Ionicons name="medical" size={44} color={COLORS.primary} />
-          <View style={styles.sparkleBadge}>
-            <Ionicons name="sparkles" size={16} color="#FFFFFF" />
-          </View>
+          <Image
+            source={APP_LOGO}
+            style={{ width: 92, height: 92, borderRadius: 22 }}
+            resizeMode="contain"
+          />
         </Animated.View>
 
-        <Text style={styles.brandName}>SmartClinic</Text>
+        <Text style={styles.brandName}>Medicare Plus</Text>
         <Badge
           label="Trợ lý y tế thông minh AI"
           variant="blue"
@@ -153,15 +160,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   onGoRegister,
   onBack,
 }) => {
-  const [email, setEmail] = useState('vu.nguyen@smartclinic.vn');
-  const [password, setPassword] = useState('12345678');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
   const [remember, setRemember] = useState(true);
-  const [selectedRolePreset, setSelectedRolePreset] =
-    useState<UserRole>('patient');
 
   const detectRoleFromEmail = (rawEmail: string): UserRole => {
     const lower = rawEmail.trim().toLowerCase();
-    if (lower.includes('admin') || lower.includes('quantri')) {
+    if (lower.includes('admin') || lower.includes('quantri') || lower.includes('reception') || lower.includes('tiepdon')) {
       return 'admin';
     }
     if (
@@ -181,24 +187,33 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
 
-  const handleSelectPreset = (role: UserRole) => {
-    setSelectedRolePreset(role);
+  const handleGoogleLoginPress = async () => {
+    if (loading) return;
     setEmailError('');
     setPasswordError('');
-    if (role === 'admin') {
-      setEmail('admin@smartclinic.vn');
-      setPassword('admin123');
-    } else if (role === 'doctor') {
-      setEmail('bs.trang@smartclinic.vn');
-      setPassword('doctor123');
-    } else {
-      setEmail('vu.nguyen@smartclinic.vn');
-      setPassword('12345678');
+    if (!SUPABASE_CONFIGURED) {
+      setPasswordError('Chưa cấu hình Supabase OAuth trong client/.env.local.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await signInWithGoogleClinic();
+    } catch (error) {
+      setPasswordError(
+        error instanceof Error
+          ? error.message
+          : 'Không thể mở trang đăng nhập Google. Vui lòng thử lại.'
+      );
+      setLoading(false);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleLoginPress = () => {
-    if (!email.trim()) {
+  const handleLoginPress = async () => {
+    if (loading) return;
+    const trimmed = email.trim();
+    if (!trimmed) {
       setEmailError('Vui lòng nhập email hoặc số điện thoại');
       return;
     }
@@ -208,8 +223,37 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
     setEmailError('');
     setPasswordError('');
-    const role = detectRoleFromEmail(email);
-    onLoginSuccess(role, email);
+
+    // Mapping thông minh các bí danh email bác sĩ / quản trị để đăng nhập Supabase thuận tiện
+    let targetEmail = trimmed;
+    const lower = trimmed.toLowerCase();
+    if (lower === 'bs.trang@medicare.vn' || lower === 'bacsi.trang@medicare.vn' || lower === 'bs.trang') {
+      targetEmail = 'bacsi.trang@medicare.example.com';
+    } else if (lower === 'bs.minh@medicare.vn' || lower === 'bacsi.minh@medicare.vn' || lower === 'bs.minh') {
+      targetEmail = 'bacsi.minh@medicare.example.com';
+    } else if (lower === 'bs.duc@medicare.vn' || lower === 'bacsi.duc@medicare.vn' || lower === 'bs.duc') {
+      targetEmail = 'bacsi.duc@medicare.example.com';
+    } else if (lower === 'bs.tuan@medicare.vn' || lower === 'bacsi.tuan@medicare.vn' || lower === 'bs.tuan') {
+      targetEmail = 'bacsi.tuan@medicare.example.com';
+    } else if (lower === 'admin@medicare.vn' || lower === 'quantri@medicare.vn' || lower === 'quantri.bao@medicare.vn' || lower === 'admin') {
+      targetEmail = 'quantri.bao@medicare.example.com';
+    } else if (lower === 'reception@medicare.vn' || lower === 'tiepdon@medicare.vn' || lower === 'reception') {
+      targetEmail = 'tiepdon.phuc@medicare.example.com';
+    }
+
+    if (!CLOUD_MODE) {
+      onLoginSuccess(detectRoleFromEmail(trimmed), trimmed);
+      return;
+    }
+    setLoading(true);
+    try {
+      const profile = await signInClinic(targetEmail, password);
+      onLoginSuccess(profile.role === 'reception' ? 'admin' : profile.role, trimmed);
+    } catch (error) {
+      setPasswordError(error instanceof Error ? error.message : 'Không thể đăng nhập. Vui lòng thử lại.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -230,117 +274,21 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         <AnimatedEntry delay={40} direction="up">
           <View style={styles.authHero}>
             <View style={[styles.authLogoBox, SHADOWS.sm]}>
-              <Ionicons name="medkit" size={28} color={COLORS.primary} />
+              <Image
+                source={APP_LOGO}
+                style={{ width: 52, height: 52, borderRadius: 12 }}
+                resizeMode="contain"
+              />
             </View>
             <Text style={styles.authTitle}>Đăng nhập</Text>
             <Text style={styles.authSub}>
-              Chào mừng bạn quay trở lại với{'\n'}SmartClinic
+              Chào mừng bạn quay trở lại với{'\n'}Medicare Plus
             </Text>
           </View>
         </AnimatedEntry>
 
-        {/* Quick Role Account Switcher for Demo */}
-        <AnimatedEntry delay={90} direction="up">
-          <View style={styles.roleQuickBox}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-              <Text style={styles.roleQuickTitle}>
-                Chọn nhanh tài khoản phân quyền (Demo):
-              </Text>
-              <PulsingDot color={COLORS.secondary} size={5} />
-            </View>
-            <View style={styles.roleQuickButtons}>
-              <PressableScale
-                style={{ flex: 1 }}
-                activeScale={0.93}
-                onPress={() => handleSelectPreset('patient')}
-              >
-                <View
-                  style={[
-                    styles.roleChip,
-                    selectedRolePreset === 'patient' && styles.roleChipActive,
-                  ]}
-                >
-                  <Ionicons
-                    name="person-outline"
-                    size={14}
-                    color={
-                      selectedRolePreset === 'patient' ? '#FFFFFF' : COLORS.primary
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.roleChipText,
-                      selectedRolePreset === 'patient' && styles.roleChipTextActive,
-                    ]}
-                  >
-                    Bệnh nhân
-                  </Text>
-                </View>
-              </PressableScale>
-
-              <PressableScale
-                style={{ flex: 1 }}
-                activeScale={0.93}
-                onPress={() => handleSelectPreset('doctor')}
-              >
-                <View
-                  style={[
-                    styles.roleChip,
-                    selectedRolePreset === 'doctor' && styles.roleChipActive,
-                  ]}
-                >
-                  <Ionicons
-                    name="medkit-outline"
-                    size={14}
-                    color={
-                      selectedRolePreset === 'doctor' ? '#FFFFFF' : COLORS.secondary
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.roleChipText,
-                      selectedRolePreset === 'doctor' && styles.roleChipTextActive,
-                    ]}
-                  >
-                    Bác sĩ
-                  </Text>
-                </View>
-              </PressableScale>
-
-              <PressableScale
-                style={{ flex: 1 }}
-                activeScale={0.93}
-                onPress={() => handleSelectPreset('admin')}
-              >
-                <View
-                  style={[
-                    styles.roleChip,
-                    selectedRolePreset === 'admin' && styles.roleChipActive,
-                  ]}
-                >
-                  <Ionicons
-                    name="shield-checkmark-outline"
-                    size={14}
-                    color={
-                      selectedRolePreset === 'admin' ? '#FFFFFF' : COLORS.textPrimary
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.roleChipText,
-                      selectedRolePreset === 'admin' && styles.roleChipTextActive,
-                    ]}
-                  >
-                    Admin
-                  </Text>
-                </View>
-              </PressableScale>
-            </View>
-          </View>
-        </AnimatedEntry>
-
         {/* Form */}
-        <AnimatedEntry delay={150} direction="up">
+        <AnimatedEntry delay={80} direction="up">
           <AppInput
             label="Email hoặc số điện thoại"
             leftIcon="at-outline"
@@ -349,7 +297,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             onChangeText={(txt) => {
               setEmail(txt);
               if (emailError) setEmailError('');
-              setSelectedRolePreset(detectRoleFromEmail(txt));
             }}
             keyboardType="email-address"
             autoCapitalize="none"
@@ -414,6 +361,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
           <AppButton
             title="Đăng nhập"
+            loading={loading}
+            disabled={loading}
             variant="gradient"
             size="lg"
             rightIcon="arrow-forward"
@@ -428,9 +377,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
           <AppButton
             title="Đăng nhập bằng Google"
+            disabled={loading}
             variant="google"
             size="lg"
-            onPress={handleLoginPress}
+            onPress={handleGoogleLoginPress}
           />
 
           <View style={styles.switchAuthRow}>
@@ -451,7 +401,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               color={COLORS.secondary}
             />
             <Text style={styles.securityText}>
-              Thông tin được mã hóa bảo mật chuẩn y tế
+              Quản lý lịch khám trong tài khoản của bạn
             </Text>
           </View>
         </AnimatedEntry>
@@ -469,17 +419,54 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   onRegisterSuccess,
   onGoLogin,
 }) => {
-  const [fullName, setFullName] = useState('Nguyễn Văn Vũ');
-  const [email, setEmail] = useState('vu.nguyen@smartclinic.vn');
-  const [phone, setPhone] = useState('0912345678');
-  const [dob, setDob] = useState('15/08/1992');
+  const [fullName, setFullName] = useState(CLOUD_MODE ? '' : 'Nguyễn Văn Vũ');
+  const [email, setEmail] = useState(CLOUD_MODE ? '' : 'vu.nguyen@smartclinic.vn');
+  const [phone, setPhone] = useState(CLOUD_MODE ? '' : '0912345678');
+  const [dob, setDob] = useState(CLOUD_MODE ? '' : '15/08/1992');
   const [gender, setGender] = useState('nam');
-  const [password, setPassword] = useState('Smart123456');
-  const [confirmPassword, setConfirmPassword] = useState('Smart123456');
+  const [password, setPassword] = useState(CLOUD_MODE ? '' : 'Smart123456');
+  const [confirmPassword, setConfirmPassword] = useState(CLOUD_MODE ? '' : 'Smart123456');
+  const [loading, setLoading] = useState(false);
   const [agreed, setAgreed] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpInput, setOtpInput] = useState('');
+  const [otpError, setOtpError] = useState('');
+  const [otpStatus, setOtpStatus] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
 
-  const handleRegisterSubmit = () => {
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
+
+  const sendOtpForRegistration = async () => {
+    const trimmedEmail = email.trim().toLowerCase();
+    setLoading(true);
+    setOtpError('');
+    try {
+      await resendClinicRegistrationEmail(trimmedEmail);
+      setOtpStep(true);
+      setOtpInput('');
+      setOtpStatus(`Đã yêu cầu gửi lại email xác nhận tới ${trimmedEmail}. Hãy mở liên kết hoặc nhập mã nếu email có mã xác nhận.`);
+      setResendCooldown(60);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Không thể gửi mã OTP xác thực email.';
+      if (otpStep) {
+        setOtpError(msg);
+      } else {
+        setErrors((prev) => ({ ...prev, email: msg }));
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRegisterSubmit = async () => {
+    if (loading) return;
     const newErrors: Record<string, string> = {};
     if (!fullName.trim() || fullName.trim().length < 2) {
       newErrors.fullName = 'Vui lòng nhập họ và tên đầy đủ';
@@ -489,7 +476,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       newErrors.email = 'Email không đúng định dạng';
     }
     const cleanPhone = phone.replace(/\s+/g, '');
-    if (!/^(0[3|5|7|8|9])[0-9]{8}$/.test(cleanPhone)) {
+    if (!/^0[35789][0-9]{8}$/.test(cleanPhone)) {
       newErrors.phone = 'Số điện thoại cần đủ 10 số hợp lệ tại Việt Nam';
     }
     if (!password || password.length < 8) {
@@ -504,9 +491,149 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
     }
     setErrors(newErrors);
     if (Object.keys(newErrors).length === 0 && agreed) {
-      onRegisterSuccess();
+      if (!CLOUD_MODE) { onRegisterSuccess(); return; }
+      setLoading(true);
+      try {
+        const signedIn = await signUpClinic({ email, password, fullName, phone: cleanPhone });
+        if (signedIn) { onRegisterSuccess(); return; }
+        setOtpStep(true);
+        setOtpInput('');
+        setOtpStatus('Supabase đã tiếp nhận yêu cầu đăng ký. Kiểm tra email để mở liên kết xác nhận; nếu email có mã, bạn có thể nhập bên dưới.');
+        setResendCooldown(60);
+      } catch (error) {
+        setErrors({ email: error instanceof Error ? error.message : 'Không thể tạo tài khoản.' });
+      } finally { setLoading(false); }
     }
   };
+
+  const handleVerifyOtpAndRegister = async () => {
+    if (loading) return;
+    setOtpError('');
+    setLoading(true);
+    try {
+      await verifyClinicRegistrationOtp(email, otpInput);
+      onRegisterSuccess();
+    } catch (error) {
+      setOtpError(error instanceof Error ? error.message : 'Không thể tạo tài khoản sau khi xác thực OTP.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (otpStep) {
+    const normalizedEmail = email.trim().toLowerCase();
+    return (
+      <KeyboardAvoidingView
+        style={styles.screenBg}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <AppHeader
+          title="Xác Thực Email"
+          onBack={() => {
+            if (!loading) {
+              setOtpStep(false);
+              setOtpError('');
+            }
+          }}
+        />
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <AnimatedEntry delay={40} direction="up">
+            <Badge
+              label="Xác thực OTP qua Email"
+              variant="teal"
+              icon="mail-open-outline"
+            />
+            <Text style={[styles.authTitle, { textAlign: 'left', marginTop: 8 }]}>
+              Nhập mã xác thực
+            </Text>
+            <Text style={[styles.authSub, { textAlign: 'left', marginBottom: 14 }]}>
+              Mở liên kết xác nhận trong email gửi tới{' '}
+              <Text style={{ fontWeight: '800', color: COLORS.primary }}>
+                {normalizedEmail}
+              </Text>{' '}
+              để hoàn tất xác nhận. Nếu email chứa mã xác nhận, nhập mã bên dưới.
+            </Text>
+
+            {otpStatus ? (
+              <View style={styles.otpInfoBanner}>
+                <Ionicons name="checkmark-circle" size={18} color={COLORS.secondary} />
+                <Text style={styles.otpInfoText}>{otpStatus}</Text>
+              </View>
+            ) : null}
+
+            <AppInput
+              label="Mã xác nhận trong email (nếu có)"
+              leftIcon="key-outline"
+              placeholder="Ví dụ: 482910"
+              value={otpInput}
+              onChangeText={(txt) => {
+                setOtpInput(txt.replace(/[^0-9]/g, '').slice(0, 10));
+                if (otpError) setOtpError('');
+              }}
+              keyboardType="number-pad"
+              maxLength={10}
+              returnKeyType="done"
+              onSubmitEditing={handleVerifyOtpAndRegister}
+              error={otpError}
+            />
+
+            <AppButton
+              title="Xác nhận email"
+              loading={loading}
+              disabled={loading || otpInput.trim().length < 6}
+              variant="gradient"
+              size="lg"
+              leftIcon="shield-checkmark-outline"
+              onPress={handleVerifyOtpAndRegister}
+            />
+
+            <AppButton
+              title="Đã xác nhận email — Đăng nhập"
+              variant="outline"
+              disabled={loading}
+              onPress={onGoLogin}
+            />
+
+            <View style={styles.otpActionsRow}>
+              <TouchableOpacity
+                disabled={loading || resendCooldown > 0}
+                onPress={sendOtpForRegistration}
+                accessibilityRole="button"
+                accessibilityLabel="Gửi lại mã OTP"
+              >
+                <Text
+                  style={[
+                    styles.switchAuthLink,
+                    (loading || resendCooldown > 0) && { opacity: 0.5 },
+                  ]}
+                >
+                  {resendCooldown > 0
+                    ? `Gửi lại mã sau ${resendCooldown}s`
+                    : 'Gửi lại mã OTP'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                disabled={loading}
+                onPress={() => {
+                  setOtpStep(false);
+                  setOtpError('');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Chỉnh sửa email"
+              >
+                <Text style={styles.otpBackLink}>Chỉnh sửa email</Text>
+              </TouchableOpacity>
+            </View>
+          </AnimatedEntry>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    );
+  }
 
   return (
     <KeyboardAvoidingView
@@ -524,7 +651,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       >
         <AnimatedEntry delay={40} direction="up">
           <Badge
-            label="Bảo mật chuẩn Y tế"
+            label="Tài khoản cá nhân"
             variant="teal"
             icon="shield-checkmark"
           />
@@ -694,6 +821,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
 
           <AppButton
             title="Đăng ký"
+            loading={loading}
+            disabled={loading}
             variant="primary"
             size="lg"
             leftIcon="person-add-outline"
@@ -708,6 +837,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
 
           <AppButton
             title="Đăng ký bằng Google"
+            disabled={CLOUD_MODE || loading}
             variant="google"
             size="lg"
             onPress={onRegisterSuccess}
@@ -1068,6 +1198,36 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 8,
     marginBottom: 16,
+  },
+  otpInfoBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: COLORS.secondaryContainer,
+    borderRadius: RADIUS.md,
+    padding: 12,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: COLORS.secondary,
+  },
+  otpInfoText: {
+    flex: 1,
+    fontSize: TYPOGRAPHY.size.xs,
+    lineHeight: 18,
+    color: COLORS.textPrimary,
+    fontWeight: '600',
+  },
+  otpActionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 18,
+    paddingHorizontal: 4,
+  },
+  otpBackLink: {
+    fontSize: TYPOGRAPHY.size.sm,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
   },
   termsText: {
     flex: 1,
